@@ -1,0 +1,16 @@
+# 构建上下文忽略：数据库/图标缓存、依赖、日志不进镜像
+node_modules/
+_backup/
+release/
+*.tar.gz
+.env*
+test/
+*.db*
+data/
+.git/
+.gitignore
+*.log
+Dockerfile
+docker-compose.yml
+compose.docker.yml
+DOCKER.md

@@ -1,0 +1,17 @@
+{
+  "name": "nav-panel",
+  "version": "1.0.0",
+  "description": "可自托管的多账号个人导航面板（内外网切换 / Docker 管理 / 界面自定义）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "systeminformation": "^5.23.0"
+  }
+}

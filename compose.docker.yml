@@ -1,0 +1,5 @@
+# 仅可信环境按需挂载。使用方式见 DOCKER.md 第 6 节。
+services:
+  nav-panel:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

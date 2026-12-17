@@ -1,0 +1,31 @@
+services:
+  nav-panel:
+    build:
+      context: .
+      args:
+        # 国内 NAS 默认走 npmmirror；想用官方源可在 .env 里改 NPM_REGISTRY
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: nav-panel:latest
+    container_name: nav-panel
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 10s
+    ports:
+      # 宿主机端口可通过环境变量改：NAV_PANEL_PORT=8080 docker compose up -d
+      - "${NAV_PANEL_PORT:-3000}:3000"
+    volumes:
+      # 数据库 + 图标缓存持久化（必须，否则容器重建数据丢失）
+      - ./data:/app/data
+      # 容器管理按需启用，见 compose.docker.yml；普通导航无需宿主机控制权。
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=3000
+      - COOKIE_SECURE=${COOKIE_SECURE:-0}
+      - FAVICON_PROVIDER=${FAVICON_PROVIDER:-0}
+      - ALLOW_CUSTOM_JS=${ALLOW_CUSTOM_JS:-0}
+      - REPAIR_ICONS=${REPAIR_ICONS:-0}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

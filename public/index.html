@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>导航面板</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/notes.css">
+  <link rel="icon" href="/mark.svg">
+  <script>
+    // 沿用上次的主题，避免首帧闪一下深色（登录页也生效）
+    try {
+      if (localStorage.getItem('nav-theme') === 'light') {
+        document.addEventListener('DOMContentLoaded', function () {
+          document.body.classList.add('light');
+        });
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body class="glow">
+  <!-- 壁纸层（模糊效果作用于此层，不影响内容） -->
+  <div id="wallpaper"></div>
+  <!-- 自定义 CSS 注入点 -->
+  <style id="custom-style"></style>
+
+  <!-- ============ 登录视图 ============ -->
+  <div id="login-view" class="hidden">
+    <div class="login-card">
+      <div class="login-logo"><img src="/mark.svg" alt="" width="36" height="36">导航面板</div>
+      <h2 id="login-title">登录</h2>
+      <form id="login-form">
+        <label for="login-username">用户名</label>
+        <input id="login-username" aria-label="用户名" placeholder="输入用户名" autocomplete="username" maxlength="32" required>
+        <label for="login-password">密码</label>
+        <input id="login-password" aria-label="密码" type="password" placeholder="密码" autocomplete="current-password" required>
+        <div id="login-error" role="alert" class="error"></div>
+        <button type="submit" class="btn primary btn-block" id="login-submit" disabled>正在连接…</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ 主面板 ============ -->
+  <div id="main-view" class="hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <div class="logo-wrap" id="logo-wrap"></div>
+        <button class="icon-btn" id="close-nav" aria-label="关闭导航"><span class="lucide-ico md" style="--i:url('/api/lucide/icon/x')"></span></button>
+      </div>
+      <nav class="group-bar" id="group-bar" aria-label="分组筛选"></nav>
+      <div class="account">
+        <span class="avatar" id="avatar"></span>
+        <div class="identity"><strong id="user-name"></strong><small id="user-role"></small></div>
+        <button id="btn-admin" class="icon-btn hidden" title="用户管理">
+          <span class="lucide-ico md" style="--i:url('/api/lucide/icon/users')"></span>
+        </button>
+        <button id="btn-logout" class="icon-btn" title="退出登录">
+          <span class="lucide-ico md" style="--i:url('/api/lucide/icon/log-out')"></span>
+        </button>
+      </div>
+    </aside>
+    <dialog id="drawer" aria-label="导航分组和账号"></dialog>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="icon-btn" id="open-nav" aria-haspopup="dialog" aria-controls="drawer" aria-label="打开导航"><span class="lucide-ico md" style="--i:url('/api/lucide/icon/menu')"></span></button>
+        <div id="mobile-brand" class="logo-wrap"></div>
+        <div class="search-wrap">
+          <span class="lucide-ico sm search-ico" style="--i:url('/api/lucide/icon/search')"></span>
+          <input id="search-input" class="search" aria-label="筛选卡片、分组、地址" autocomplete="off" placeholder="筛选导航、分组或地址" aria-keyshortcuts="/" title="按 / 筛选，回车打开第一项，Esc 清空">
+          <kbd id="search-key">/</kbd>
+          <button type="button" id="clear-search" class="icon-btn hidden" aria-label="清空筛选" title="清空筛选 (Esc)"><span class="lucide-ico xs" style="--i:url('/api/lucide/icon/x')"></span></button>
+        </div>
+        <div class="net-toggle" id="net-toggle" title="内外网地址切换">
+          <button data-mode="inner">
+            <span class="lucide-ico xs" style="--i:url('/api/lucide/icon/house')"></span>内网
+          </button>
+          <button data-mode="outer">
+            <span class="lucide-ico xs" style="--i:url('/api/lucide/icon/globe')"></span>外网
+          </button>
+        </div>
+        <div class="top-actions">
+          <button id="btn-notes" class="icon-btn notes-toggle" title="便签与日程">
+            <span class="lucide-ico md" style="--i:url('/api/lucide/icon/sticky-note')"></span>
+            <span class="notes-badge hidden" id="notes-badge">0</span>
+          </button>
+          <button id="btn-theme" class="icon-btn" title="切换白天 / 黑夜">
+            <span class="lucide-ico md" id="theme-ico" style="--i:url('/api/lucide/icon/sun')"></span>
+          </button>
+          <button id="btn-status" class="icon-btn" title="系统状态 / Docker">
+            <span class="lucide-ico md" style="--i:url('/api/lucide/icon/activity')"></span>
+          </button>
+          <button id="btn-settings" class="icon-btn" title="面板设置">
+            <span class="lucide-ico md" style="--i:url('/api/lucide/icon/settings')"></span>
+          </button>
+          <button id="btn-add-top" class="btn-add-primary" title="添加导航卡片">
+            <span class="lucide-ico sm" style="--i:url('/api/lucide/icon/plus')"></span>添加导航
+          </button>
+        </div>
+      </header>
+      <!-- 网页搜索框（引擎可在下拉里切换，选择会保存为默认） -->
+      <div class="web-search-wrap">
+        <div class="clock"><time id="local-time"></time><span id="local-date"></span></div>
+        <div class="web-search">
+          <div class="engine-picker">
+            <button type="button" class="engine-btn" id="engine-btn" title="切换搜索引擎" aria-controls="engine-menu" aria-expanded="false"></button>
+            <div class="engine-menu hidden" id="engine-menu"></div>
+          </div>
+          <input id="web-input" aria-label="搜索网页" autocomplete="off" spellcheck="false" placeholder="搜索网页…">
+          <button type="button" class="web-go" id="web-go" title="搜索">
+            <span class="lucide-ico sm" style="--i:url('/api/lucide/icon/search')"></span>
+          </button>
+        </div>
+      </div>
+      <div id="filter-summary" class="hidden" role="status"></div>
+      <main id="cards-area"></main>
+    </div>
+    <button class="fab" id="btn-add" title="添加卡片">
+      <span class="lucide-ico md" style="--i:url('/api/lucide/icon/plus')"></span>
+    </button>
+  </div>
+
+  <!-- 浮窗便签 -->
+  <div id="note-windows"></div>
+  <div id="note-alarms" aria-live="polite" aria-label="日程提醒"></div>
+
+  <!-- 模态框 / 提示 -->
+  <div id="modal-root"></div>
+  <div id="toast" role="status"></div>
+
+  <script src="/navigation.js"></script>
+  <script src="/note-writer.js"></script>
+  <script src="/note-schedule.js"></script>
+  <script src="/notes.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
