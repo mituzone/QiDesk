@@ -230,6 +230,47 @@ function createNotesDesk() {
   function toggleDone(n) {
     return change(n, { schedule: { ...n.schedule, done: !n.schedule.done, snooze: null } });
   }
+  async function windowAction(n, action) {
+    const id = n.id, box = layout[id];
+    if (action === 'new') return add();
+    if (action === 'rename') return rename(n);
+    if (action === 'schedule') return scheduleForm(n);
+    if (action === 'done') return toggleDone(n);
+    if (action === 'delete') return discard(n);
+    if (action === 'retry') return retry(n);
+    if (action === 'close') {
+      if (await writer.flush(n) && !n.dirty) removeWindow(n);
+      else toast('请先保存便签再关闭', true);
+      return;
+    }
+    if (action === 'pin') box.pinned = !box.pinned;
+    else if (action === 'min') box.collapsed = !box.collapsed;
+    else return;
+    position(id); put('windows', layout);
+  }
+
+  function contextMenu(target) {
+    const n = find(Number(target.dataset.id));
+    if (!n) return;
+    const floating = target.classList.contains('note-window');
+    const box = layout[n.id];
+    const items = [];
+    if (floating) {
+      items.push(
+        menuAction(box.pinned ? 'pin-off' : 'pin', box.pinned ? '取消固定位置' : '固定位置', () => windowAction(n, 'pin')),
+        menuAction(box.collapsed ? 'maximize-2' : 'minus', box.collapsed ? '展开便签' : '最小化便签', () => windowAction(n, 'min')),
+        menuAction('x', '关闭浮窗', () => windowAction(n, 'close'))
+      );
+    } else {
+      items.push(menuAction('square-arrow-out-up-right', '打开浮窗', () => { leaveCenter(); openWindow(n); }));
+    }
+    items.push(null, menuAction('pencil', '重命名便签', () => rename(n)),
+      menuAction('calendar-clock', n.schedule ? '编辑日程' : '设置日程', () => scheduleForm(n)));
+    if (n.schedule) items.push(menuAction(n.schedule.done ? 'undo-2' : 'check', n.schedule.done ? '标为未完成' : '标记完成', () => toggleDone(n)));
+    items.push(null, menuAction('trash-2', '删除便签', () => discard(n), true));
+    return { title: n.title, items, anchor: target };
+  }
+
   function openWindow(n, restoring = false) {
     const id = n.id;
     if (!layout[id]) layout[id] = initialBox();
@@ -268,24 +309,7 @@ function createNotesDesk() {
       bindMove(el.querySelector('.note-head'), id, false);
       bindMove(el.querySelector('.note-resize'), id, true);
       el.querySelector('.note-name').ondblclick = () => rename(n);
-      el.onclick = async e => {
-        const action = e.target.closest('button')?.dataset.act;
-        if (action === 'new') return add();
-        if (action === 'rename') return rename(n);
-        if (action === 'schedule') return scheduleForm(n);
-        if (action === 'done') return toggleDone(n);
-        if (action === 'delete') return discard(n);
-        if (action === 'retry') return retry(n);
-        if (action === 'close') {
-          if (await writer.flush(n) && !n.dirty) removeWindow(n);
-          else toast('请先保存便签再关闭', true);
-          return;
-        }
-        if (action === 'pin') box.pinned = !box.pinned;
-        else if (action === 'min') box.collapsed = !box.collapsed;
-        else return;
-        position(id); put('windows', layout);
-      };
+      el.onclick = e => windowAction(n, e.target.closest('button')?.dataset.act);
       status(n);
       renderStrip(n);
     }
@@ -622,5 +646,5 @@ function createNotesDesk() {
     setInterval(checkAlarms, 1000);
     refresh();
   }
-  return { init, saveAll };
+  return { init, saveAll, contextMenu, add, addSchedule: () => scheduleForm(null) };
 }

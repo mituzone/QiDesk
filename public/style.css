@@ -173,7 +173,7 @@ body.glass-0 .card { box-shadow: none; }
 .login-card .btn { margin-top: 23px; min-height: 44px; font-size: 15px; }
 
 /* 侧栏与账号 */
-#main-view { display: grid; grid-template-columns: clamp(210px, 16.6vw, 248px) minmax(0, 1fr); align-items: start; }
+#main-view { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: clamp(210px, 16.6vw, 248px) minmax(0, 1fr); align-items: start; }
 .sidebar {
   position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh;
   background: var(--sidebar); border-right: 1px solid var(--border); min-width: 0;
@@ -295,6 +295,31 @@ body:not(.light) #web-input::placeholder { color: #c2cce6; }
 }
 .engine-menu button:hover { background: var(--panel-2); }
 .engine-menu button.active { background: var(--tint); color: var(--accent); font-weight: 600; }
+
+/* 右键操作菜单：长分组列表在菜单内滚动，不推动工作台。 */
+.context-menu {
+  position: fixed; z-index: 90; width: min(218px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  padding: 5px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel-solid); color: var(--text); user-select: none;
+  box-shadow: 0 12px 36px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.12);
+}
+body.light .context-menu { box-shadow: 0 12px 36px rgba(24,37,76,.16), 0 2px 6px rgba(24,37,76,.07); }
+.context-menu .menu-title, .context-menu .menu-label {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.context-menu .menu-title { padding: 6px 10px; color: var(--text-dim); font-size: 12px; font-weight: 600; }
+.context-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 35px;
+  border: none; border-radius: 7px; padding: 7px 10px; background: none; font-size: 13px;
+}
+.context-menu button:hover, .context-menu button:focus-visible { outline: none; color: var(--accent); background: var(--tint); }
+.context-menu .lucide-ico { flex-shrink: 0; }
+.context-menu .menu-next { margin-left: auto; }
+.context-menu button.danger { color: var(--danger); }
+.context-menu button.danger:hover, .context-menu button.danger:focus-visible { background: rgba(230,62,90,.11); }
+.context-menu hr { border: none; border-top: 1px solid var(--border); margin: 4px 6px; }
 
 /* 分组与导航卡片 */
 .group-section { margin-top: 24px; }

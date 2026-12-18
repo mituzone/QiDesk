@@ -14,6 +14,18 @@ function navigationUrl(value) {
   } catch { return null; }
 }
 
+// 左键和右键共用相同的地址优先级和安全校验，不修改全局网络模式。
+function cardAddresses(card, mode) {
+  const inner = navigationUrl(card.inner_url);
+  const outer = navigationUrl(card.outer_url);
+  const [primary, other] = mode === 'outer' ? [outer, inner] : [inner, outer];
+  return {
+    url: primary || other || '',
+    alternate: primary && other && primary !== other ? other : '',
+    fallback: !primary && other ? (mode === 'outer' ? '内网' : '外网') : ''
+  };
+}
+
 function filterSections(groups, items, currentGroupId, search) {
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const sections = new Map();
@@ -32,4 +44,4 @@ function filterSections(groups, items, currentGroupId, search) {
   return [...sections.values()].filter((section) => section.items.length);
 }
 
-if (typeof module !== 'undefined') module.exports = { navigationUrl, filterSections };
+if (typeof module !== 'undefined') module.exports = { navigationUrl, cardAddresses, filterSections };

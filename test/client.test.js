@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { navigationUrl, filterSections } = require('../public/navigation');
+const { navigationUrl, cardAddresses, filterSections } = require('../public/navigation');
 const { createNoteWriter, noteTitleFromContent } = require('../public/note-writer');
 
 test('便签标题取首个非空行，截取 30 字且不拆开表情', () => {
@@ -41,6 +41,19 @@ test('省略协议的 NAS 地址、IPv6 和 HTTPS 地址', () => {
   for (const text of ['file:///tmp/foo', 'invalid address', '/abc', 'ftp://example.com/', 'https://user@example.org']) {
     assert.equal(navigationUrl(text), null);
   }
+});
+
+test('卡片菜单与默认打开共用内外网优先级，只提供安全且不同的备用地址', () => {
+  const card = { inner_url: 'nas:8080', outer_url: 'https://example.com' };
+  const inner = 'http://nas:8080/', outer = 'https://example.com/';
+  assert.deepEqual(cardAddresses(card, 'inner'), { url: inner, alternate: outer, fallback: '' });
+  assert.deepEqual(cardAddresses(card, 'outer'), { url: outer, alternate: inner, fallback: '' });
+  card.inner_url = 'https://example.com/';
+  assert.equal(cardAddresses(card, 'inner').alternate, '');
+  card.inner_url = 'javascript:alert(1)';
+  assert.deepEqual(cardAddresses(card, 'inner'), { url: outer, alternate: '', fallback: '外网' });
+  card.outer_url = '';
+  assert.deepEqual(cardAddresses(card, 'outer'), { url: '', alternate: '', fallback: '' });
 });
 
 test('分组、描述、地址组合筛选保留原有顺序', () => {

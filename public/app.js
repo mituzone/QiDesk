@@ -84,7 +84,7 @@ function openModal(title, bodyHtml, opts = {}) {
       </div>
     </div>`;
   const overlay = root.firstElementChild;
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeModal(); });
+  overlay.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target === overlay) closeModal(); });
   overlay.querySelector('.modal-close').addEventListener('click', closeModal);
   overlay.querySelector('.modal-close').focus({ preventScroll: true });
   return overlay.querySelector('.modal-body');
@@ -113,7 +113,7 @@ function openLayer(title, bodyHtml, { small = true } = {}) {
   root.appendChild(wrap);
   const close = () => { wrap.remove(); previousFocus?.focus({ preventScroll: true }); };
   const cancel = () => wrap.querySelector('#layer-cancel').click();
-  wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) cancel(); });
+  wrap.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target === wrap) cancel(); });
   wrap.querySelector('.modal-close').addEventListener('click', cancel);
   wrap.querySelector('#layer-cancel').focus({ preventScroll: true });
   return { wrap, body: wrap.querySelector('.modal-body'), close };
@@ -391,6 +391,7 @@ placeSidebar();
 narrow.addEventListener('change', placeSidebar);
 $('#open-nav').onclick = () => drawer.showModal();
 drawer.addEventListener('click', (e) => {
+  if (e.target.closest('.context-menu')) return;
   if (e.target === drawer || e.target.closest('button')) drawer.close();
 }, true);
 
@@ -457,6 +458,19 @@ $('#btn-logout').addEventListener('click', async () => {
 async function reloadGroups() {
   const { groups } = await api('GET', '/api/groups');
   state.groups = groups;
+}
+
+async function refreshGroups() {
+  await reloadGroups();
+  renderGroups();
+  renderCards();
+  if ($('#group-list')) renderGroupList();
+}
+
+async function reorderGroups(ids) {
+  await api('POST', '/api/groups/reorder', { ids });
+  await refreshGroups();
+  toast('分组顺序已更新');
 }
 
 const groupIcons = [
@@ -540,20 +554,9 @@ function renderGroups() {
           if (idx < 0) return;
           if (!before) idx += 1;
           ids.splice(idx, 0, dragging);
-          try {
-            await api('POST', '/api/groups/reorder', { ids });
-            await reloadGroups();
-            renderGroups(); renderCards();
-            toast('分组顺序已更新');
-          } catch (ex) { toast(ex.message, true); }
+          try { await reorderGroups(ids); } catch (ex) { toast(ex.message, true); }
         } else if (kind === 'card') {
-          const g = state.groups.find((x) => x.id === id);
-          const count = state.items.filter((x) => x.group_id === id && x.id !== dragging).length;
-          try {
-            await moveItem(dragging, id, count);
-            renderCards();
-            toast(`已移动到「${g ? g.name : ''}」`);
-          } catch (ex) { toast(ex.message, true); }
+          try { await moveToGroup(dragging, id); } catch (ex) { toast(ex.message, true); }
         }
         drag = null;
       });
@@ -605,6 +608,56 @@ function confirmGroupRemoval(group, count) {
   });
 }
 
+async function newGroup() {
+  const name = await uiPrompt({ title: '新建分组', label: '分组名称', placeholder: '如：NAS 管理 / 影音', okText: '创建' });
+  if (!name) return;
+  const { group } = await api('POST', '/api/groups', { name });
+  await refreshGroups();
+  toast(`已创建分组「${name}」`);
+  return group;
+}
+
+async function renameGroup(group) {
+  const name = await uiPrompt({ title: '重命名分组', label: '分组名称', value: group.name, okText: '保存' });
+  if (!name || name === group.name) return;
+  await api('PUT', `/api/groups/${group.id}`, { name });
+  await refreshGroups();
+}
+
+async function deleteGroup(group) {
+  const count = state.items.filter(it => it.group_id === group.id).length;
+  const choice = count ? await confirmGroupRemoval(group, count) : await uiConfirm({
+    title: '删除分组', message: `确认删除空分组「${group.name}」？`, okText: '删除', danger: true
+  });
+  if (!choice) return;
+  await api('DELETE', `/api/groups/${group.id}`, count ? choice : {});
+  if (state.currentGroupId === group.id) state.currentGroupId = choice.moveTo ?? null;
+  foldedGroups.delete(group.id);
+  await reloadItems();
+  await refreshGroups();
+  toast(choice.moveTo ? `已移动 ${count} 张卡片并删除分组` : '已删除分组');
+}
+
+function renderGroupList() {
+  const list = $('#group-list');
+  const { groups } = state;
+  if (!groups.length) { list.innerHTML = '<div class="hint">暂无分组，请在下方添加</div>'; return; }
+  list.innerHTML = groups.map((g) => `
+    <div class="group-row" data-id="${g.id}">
+      <span>${esc(g.name)}</span>
+      <span>
+        <button data-a="rename">改名</button>
+        <button data-a="del" class="del">删除</button>
+      </span>
+    </div>`).join('');
+  list.querySelectorAll('.group-row').forEach((row, i) => {
+    const group = groups[i];
+    const onError = ex => toast(ex.message, true);
+    row.querySelector('[data-a=rename]').onclick = () => renameGroup(group).catch(onError);
+    row.querySelector('[data-a=del]').onclick = () => deleteGroup(group).catch(onError);
+  });
+}
+
 function openGroupModal() {
   openModal('分组管理', `
     <div id="group-list"></div>
@@ -616,49 +669,6 @@ function openGroupModal() {
 
   const list = $('#group-list');
 
-  async function refresh() {
-    const { groups } = await api('GET', '/api/groups');
-    state.groups = groups;
-    if (!groups.length) { list.innerHTML = '<div class="hint">暂无分组，请在下方添加</div>'; return; }
-    list.innerHTML = groups.map((g) => `
-      <div class="group-row" data-id="${g.id}">
-        <span>${esc(g.name)}</span>
-        <span>
-          <button data-a="rename">改名</button>
-          <button data-a="del" class="del">删除</button>
-        </span>
-      </div>`).join('');
-    list.querySelectorAll('.group-row').forEach((row) => {
-      const id = Number(row.dataset.id);
-      const g = groups.find((x) => x.id === id);
-      row.querySelector('[data-a=rename]').onclick = async () => {
-        const name = await uiPrompt({ title: '重命名分组', label: '分组名称', value: g.name, okText: '保存' });
-        if (!name) return;
-        try {
-          await api('PUT', `/api/groups/${id}`, { name });
-          await refresh(); renderGroups(); renderCards();
-        } catch (ex) { toast(ex.message, true); }
-      };
-      row.querySelector('[data-a=del]').onclick = async () => {
-        const count = state.items.filter((it) => it.group_id === id).length;
-        const choice = count ? await confirmGroupRemoval(g, count) : await uiConfirm({
-          title: '删除分组',
-          message: `确认删除空分组「${g.name}」？`,
-          okText: '删除',
-          danger: true
-        });
-        if (!choice) return;
-        try {
-          await api('DELETE', `/api/groups/${id}`, count ? choice : {});
-          if (state.currentGroupId === id) state.currentGroupId = choice.moveTo ?? null;
-          await reloadItems();
-          await refresh(); renderGroups(); renderCards();
-          toast(choice.moveTo ? `已移动 ${count} 张卡片并删除分组` : '已删除分组');
-        } catch (ex) { toast(ex.message, true); }
-      };
-    });
-  }
-
   $('#g-add').onclick = async () => {
     const name = $('#g-new').value.trim();
     if (!name) return toast('请输入分组名称', true);
@@ -667,11 +677,11 @@ function openGroupModal() {
     try {
       await api('POST', '/api/groups', { name });
       if (list.isConnected) $('#g-new').value = '';
-      await refresh(); renderGroups(); renderCards();
+      await refreshGroups();
     } catch (ex) { toast(ex.message, true); } finally { add.disabled = false; }
   };
   $('#g-new').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) $('#g-add').click(); };
-  refresh().catch((ex) => toast(ex.message, true));
+  reloadGroups().then(() => { if (list.isConnected) renderGroupList(); }).catch(ex => toast(ex.message, true));
 }
 
 /* ==================== 卡片渲染与打开 ==================== */
@@ -790,14 +800,23 @@ async function reloadItems() {
   updateGroupCounts();
 }
 
+async function moveToGroup(id, groupId) {
+  const group = state.groups.find(g => g.id === groupId);
+  if (!group) return toast('目标分组不存在', true);
+  const count = state.items.filter(it => it.group_id === groupId && it.id !== id).length;
+  await moveItem(id, groupId, count);
+  renderCards();
+  toast(`已移动到「${group.name}」`);
+}
+
 async function moveItem(id, groupId, index) {
   const { order } = await api('POST', `/api/items/${id}/move`, { group_id: groupId, index });
+  foldedGroups.delete(groupId);
   // 复用现有图标，只更新排序。其他设备同时增删卡片时再取全量列表。
   const current = new Map(state.items.filter((it) => it.group_id === groupId || it.id === id).map((it) => [it.id, it]));
   if (order?.length !== current.size || !order.every((key) => current.has(key))) return reloadItems();
   order.forEach((key, i) => Object.assign(current.get(key), { group_id: groupId, sort_order: i }));
   state.items.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
-  foldedGroups.delete(groupId);
   updateGroupCounts();
 }
 
@@ -865,10 +884,8 @@ function cardEl(it) {
   el.className = 'card';
   el.dataset.id = it.id;
   const inner = state.netMode === 'inner';
-  const primary = navigationUrl(inner ? it.inner_url : it.outer_url);
-  const url = primary || navigationUrl(inner ? it.outer_url : it.inner_url);
+  const { url, fallback } = cardAddresses(it, state.netMode);
   const host = url ? new URL(url).host : '请编辑地址';
-  const fallback = url && !primary ? (inner ? '外网' : '内网') : '';
   const hint = `${fallback ? '当前模式未配置，使用' + fallback + ' · ' : ''}${host}`;
   el.innerHTML = `
     <a class="card-link" ${url ? `href="${esc(url)}"` : 'tabindex="0"'} draggable="false" target="_blank" rel="noopener noreferrer" title="${esc(hint)}" aria-label="打开${esc(it.title)} · ${esc(hint)}"></a>
@@ -1048,8 +1065,20 @@ $('#btn-add-top').addEventListener('click', () => openCardModal(null));
 
 /* ==================== 卡片编辑 ==================== */
 
+async function deleteCard(card, editor) {
+  const ok = await uiConfirm({
+    title: '删除卡片', message: `确认删除卡片「${card.title}」？`, okText: '删除', danger: true
+  });
+  if (!ok) return;
+  await api('DELETE', `/api/items/${card.id}`);
+  if (editor?.isConnected) closeModal();
+  await reloadItems();
+  renderCards();
+  toast('已删除');
+}
+
 function openCardModal(card, initialGroup = state.currentGroupId) {
-  const isEdit = !!card;
+  const isEdit = card?.id != null; // 副本预填原卡片，但保存时创建新记录
   const body = openModal(isEdit ? '编辑卡片' : '添加卡片', `
     <label>标题<input id="f-title" maxlength="50" placeholder="如：群晖 DSM"></label>
     <label>描述<input id="f-desc" maxlength="80" placeholder="可选"></label>
@@ -1119,7 +1148,7 @@ function openCardModal(card, initialGroup = state.currentGroupId) {
   // 三个来源各自的草稿值：切换 tab 时不丢已选图标（也避免把 favicon 的 dataURL 当成 lucide 名称）
   const iconDrafts = { lucide: '', url: '', image: '' };
   if (initType in iconDrafts && card?.icon_value) iconDrafts[initType] = card.icon_value;
-  if (isEdit) {
+  if (card) {
     $('#f-title').value = card.title;
     $('#f-desc').value = card.desc || '';
     $('#f-group').value = card.group_id;
@@ -1143,19 +1172,9 @@ function openCardModal(card, initialGroup = state.currentGroupId) {
     $('#f-group-hint').classList.toggle('hidden', state.groups.length > 0);
   };
   $('#f-new-group').onclick = async () => {
-    const name = await uiPrompt({
-      title: '新建分组',
-      label: '分组名称',
-      placeholder: '如：NAS 管理 / 影音',
-      okText: '创建'
-    });
-    if (!name) return;
     try {
-      const r = await api('POST', '/api/groups', { name });
-      await reloadGroups();
-      renderGroups();
-      if (body.isConnected) refreshGroupSelect(r.group?.id);
-      toast(`已创建分组「${name}」`);
+      const group = await newGroup();
+      if (group && body.isConnected) refreshGroupSelect(group.id);
     } catch (ex) { toast(ex.message, true); }
   };
 
@@ -1327,7 +1346,7 @@ function openCardModal(card, initialGroup = state.currentGroupId) {
   if (isEdit && !icon.value) {
     const pair = fetchPairs.find((p) => $(p.input).value.trim());
     if (pair) fetchIconFrom(pair, true);
-  } else if (isEdit) {
+  } else if (card) {
     updatePreview();
   }
 
@@ -1395,24 +1414,7 @@ function openCardModal(card, initialGroup = state.currentGroupId) {
   };
 
   // 删除
-  if (isEdit) {
-    $('#f-del').onclick = async () => {
-      const ok = await uiConfirm({
-        title: '删除卡片',
-        message: `确认删除卡片「${card.title}」？`,
-        okText: '删除',
-        danger: true
-      });
-      if (!ok) return;
-      try {
-        await api('DELETE', `/api/items/${card.id}`);
-        if (body.isConnected) closeModal();
-        await reloadItems();
-        renderCards();
-        toast('已删除');
-      } catch (ex) { err(ex.message); }
-    };
-  }
+  if (isEdit) $('#f-del').onclick = () => deleteCard(card, body).catch(ex => err(ex.message));
 }
 
 /* ==================== 网页搜索（引擎可切换，选择保存为默认） ==================== */
